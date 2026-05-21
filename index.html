@@ -1,0 +1,2069 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ICT Room — Resource Booking</title>
+
+<!-- ============================================================
+     EMAIL NOTIFICATIONS (EmailJS)
+     ============================================================
+     To get notified by email when someone books a resource:
+     1. Sign up free at https://www.emailjs.com (200 emails/month)
+     2. Add an email service (connect your Gmail)
+     3. Create a template with these variables:
+          {{user_name}}  {{user_class}}  {{resource}}
+          {{start_time}}  {{end_time}}  {{action}}  {{quantity}}
+     4. Fill in the three values below.
+     5. Set EMAIL_ENABLED to true.
+     ============================================================ -->
+<script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+<script>
+  const EMAIL_CONFIG = {
+    EMAIL_ENABLED: true,                    // <-- change to true after setup
+    PUBLIC_KEY:    "ELBrFELnTG6LWadw8",   // <-- from EmailJS dashboard
+    SERVICE_ID:    "service_PPICT",   // <-- from EmailJS dashboard
+    TEMPLATE_ID:   "template_4y8bbr8",  // <-- from EmailJS dashboard
+    NOTIFY_TO:     "piputpongk@amnuaysilpa.ac.th"
+  };
+</script>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+<style>
+  /* ---------- Theme ---------- */
+  :root {
+    --bg:        #0d1117;
+    --bg-elev:   #161b22;
+    --bg-card:   #1c2128;
+    --bg-input:  #0d1117;
+    --border:    #30363d;
+    --border-strong: #484f58;
+    --text:      #e6edf3;
+    --text-dim:  #8b949e;
+    --text-muted:#6e7681;
+    --accent:    #58a6ff;
+    --accent-glow: rgba(88,166,255,0.15);
+    --success:   #3fb950;
+    --warn:      #d29922;
+    --danger:    #f85149;
+    --purple:    #bc8cff;
+    --pink:      #ff7b9d;
+    --radius:    14px;
+    --radius-sm: 10px;
+    --font-sans: 'Outfit', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+    /* timetable cell colors (dark mode) */
+    --tt-free:    transparent;
+    --tt-booked:  rgba(88,166,255,0.20);
+    --tt-booked-border: rgba(88,166,255,0.45);
+    --tt-locked:  rgba(110,118,129,0.18);
+    --tt-locked-border: rgba(110,118,129,0.35);
+    --tt-now:     rgba(63,185,80,0.25);
+    --tt-header-bg: rgba(63,185,80,0.10);
+    --tt-day-bg: rgba(88,166,255,0.06);
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg:        #f6f8fa;
+      --bg-elev:   #ffffff;
+      --bg-card:   #ffffff;
+      --bg-input:  #ffffff;
+      --border:    #d0d7de;
+      --border-strong: #afb8c1;
+      --text:      #1f2328;
+      --text-dim:  #59636e;
+      --text-muted:#8b949e;
+      --accent:    #0969da;
+      --accent-glow: rgba(9,105,218,0.10);
+      --success:   #1a7f37;
+      --warn:      #9a6700;
+      --danger:    #cf222e;
+      --purple:    #8250df;
+      --pink:      #bf3989;
+
+      --tt-free:    transparent;
+      --tt-booked:  rgba(9,105,218,0.12);
+      --tt-booked-border: rgba(9,105,218,0.35);
+      --tt-locked:  rgba(110,118,129,0.12);
+      --tt-locked-border: rgba(110,118,129,0.30);
+      --tt-now:     rgba(26,127,55,0.18);
+      --tt-header-bg: rgba(26,127,55,0.08);
+      --tt-day-bg: rgba(9,105,218,0.04);
+    }
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: var(--font-sans);
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+    line-height: 1.5;
+  }
+
+  /* atmospheric background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background:
+      radial-gradient(circle at 15% 20%, var(--accent-glow), transparent 40%),
+      radial-gradient(circle at 85% 80%, rgba(188,140,255,0.08), transparent 40%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .app {
+    position: relative;
+    z-index: 1;
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 32px 24px 64px;
+  }
+
+  /* ---------- Header ---------- */
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 32px;
+    flex-wrap: wrap;
+    gap: 16px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .brand-mark {
+    width: 44px; height: 44px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, var(--accent), var(--purple));
+    display: grid; place-items: center;
+    font-weight: 700;
+    color: white;
+    font-size: 18px;
+    letter-spacing: -0.02em;
+  }
+  .brand h1 {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+  .brand p {
+    margin: 0;
+    font-size: 13px;
+    color: var(--text-dim);
+  }
+  .clock {
+    font-family: var(--font-mono);
+    font-size: 14px;
+    color: var(--text-dim);
+    padding: 8px 14px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+  }
+
+  /* ---------- Tabs ---------- */
+  .tabs {
+    display: flex;
+    gap: 4px;
+    padding: 4px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    margin-bottom: 32px;
+    overflow-x: auto;
+  }
+  .tab {
+    flex: 1;
+    min-width: 100px;
+    padding: 10px 16px;
+    border: none;
+    background: transparent;
+    color: var(--text-dim);
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    white-space: nowrap;
+  }
+  .tab:hover { color: var(--text); }
+  .tab.active {
+    background: var(--bg-elev);
+    color: var(--text);
+    box-shadow: 0 0 0 1px var(--border);
+  }
+  .tab svg { width: 16px; height: 16px; stroke-width: 1.8; }
+
+  /* ---------- Status cards (dashboard) ---------- */
+  .status-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 16px;
+    margin-bottom: 32px;
+  }
+  .status-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.2s, transform 0.2s;
+  }
+  .status-card:hover {
+    border-color: var(--border-strong);
+    transform: translateY(-2px);
+  }
+  .status-card .head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 20px;
+  }
+  .status-card .label {
+    color: var(--text-dim);
+    font-size: 13px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .status-card .icon {
+    width: 36px; height: 36px;
+    border-radius: 10px;
+    display: grid; place-items: center;
+    background: var(--accent-glow);
+    color: var(--accent);
+  }
+  .status-card .icon svg { width: 20px; height: 20px; stroke-width: 1.8; }
+  .status-card .value {
+    font-size: 42px;
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    line-height: 1;
+    margin-bottom: 6px;
+  }
+  .status-card .sub {
+    color: var(--text-dim);
+    font-size: 14px;
+  }
+  .status-card .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 500;
+    margin-top: 12px;
+  }
+  .pill.ok    { background: rgba(63,185,80,0.15); color: var(--success); }
+  .pill.busy  { background: rgba(248,81,73,0.15); color: var(--danger); }
+  .pill.warn  { background: rgba(210,153,34,0.15); color: var(--warn); }
+  .pill .dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .bar {
+    height: 6px;
+    background: var(--bg-input);
+    border-radius: 999px;
+    overflow: hidden;
+    margin-top: 14px;
+    border: 1px solid var(--border);
+  }
+  .bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--success), var(--accent));
+    border-radius: 999px;
+    transition: width 0.5s ease;
+  }
+  .bar-fill.low { background: linear-gradient(90deg, var(--warn), var(--danger)); }
+
+  /* ---------- Panel ---------- */
+  .panel {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 28px;
+    margin-bottom: 24px;
+  }
+  .panel h2 {
+    margin: 0 0 4px;
+    font-size: 18px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  .panel .desc {
+    margin: 0 0 24px;
+    color: var(--text-dim);
+    font-size: 14px;
+  }
+
+  /* ---------- Form ---------- */
+  .form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 16px;
+    margin-bottom: 20px;
+  }
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field label {
+    font-size: 13px;
+    color: var(--text-dim);
+    font-weight: 500;
+  }
+  .field input, .field select {
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 10px 14px;
+    border-radius: var(--radius-sm);
+    font-family: inherit;
+    font-size: 14px;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  .field input:focus, .field select:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-glow);
+  }
+
+  .resource-picker {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 10px;
+    margin-bottom: 20px;
+  }
+  .resource-opt {
+    background: var(--bg-input);
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 14px;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .resource-opt:hover { border-color: var(--border-strong); }
+  .resource-opt.selected {
+    border-color: var(--accent);
+    background: var(--accent-glow);
+  }
+  .resource-opt .icon {
+    width: 32px; height: 32px;
+    border-radius: 8px;
+    background: var(--bg-card);
+    display: grid; place-items: center;
+    color: var(--text-dim);
+    flex-shrink: 0;
+  }
+  .resource-opt.selected .icon { color: var(--accent); }
+  .resource-opt svg { width: 18px; height: 18px; stroke-width: 1.8; }
+  .resource-opt .name { font-weight: 500; font-size: 14px; }
+  .resource-opt .meta { font-size: 12px; color: var(--text-dim); }
+
+  .qty-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 8px 14px;
+    margin-bottom: 20px;
+  }
+  .qty-row span { font-size: 13px; color: var(--text-dim); flex: 1; }
+  .qty-btn {
+    width: 28px; height: 28px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    color: var(--text);
+    cursor: pointer;
+    font-size: 16px;
+    line-height: 1;
+    transition: all 0.15s;
+  }
+  .qty-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .qty-val {
+    font-family: var(--font-mono);
+    font-size: 15px;
+    font-weight: 500;
+    min-width: 24px;
+    text-align: center;
+  }
+
+  /* Buttons */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 11px 22px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--bg-input);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .btn:hover { border-color: var(--border-strong); }
+  .btn-primary {
+    background: var(--accent);
+    color: white;
+    border-color: var(--accent);
+  }
+  .btn-primary:hover {
+    filter: brightness(1.1);
+    border-color: var(--accent);
+  }
+  .btn-danger {
+    background: transparent;
+    color: var(--danger);
+    border-color: var(--danger);
+  }
+  .btn-danger:hover { background: rgba(248,81,73,0.10); }
+  .btn-sm { padding: 6px 12px; font-size: 12px; }
+  .btn-block { width: 100%; }
+  .btn svg { width: 16px; height: 16px; stroke-width: 1.8; }
+
+  /* ---------- Tables ---------- */
+  .table-wrap {
+    overflow-x: auto;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+  }
+  thead { background: var(--bg-elev); }
+  th {
+    text-align: left;
+    padding: 12px 16px;
+    font-weight: 500;
+    color: var(--text-dim);
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  td {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: middle;
+  }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: var(--bg-elev); }
+  .tag {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 500;
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+  }
+  .tag-room    { background: rgba(88,166,255,0.12); color: var(--accent); border-color: transparent; }
+  .tag-headphone { background: rgba(188,140,255,0.12); color: var(--purple); border-color: transparent; }
+  .tag-laptop  { background: rgba(255,123,157,0.12); color: var(--pink); border-color: transparent; }
+  .tag-active  { background: rgba(63,185,80,0.15); color: var(--success); border-color: transparent; }
+  .tag-returned { background: var(--bg-elev); color: var(--text-muted); border-color: var(--border); }
+
+  .empty {
+    text-align: center;
+    padding: 48px 24px;
+    color: var(--text-dim);
+  }
+  .empty svg {
+    width: 40px; height: 40px;
+    stroke-width: 1.5;
+    margin-bottom: 12px;
+    opacity: 0.5;
+  }
+
+  /* ---------- Toast ---------- */
+  .toast-wrap {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    z-index: 1000;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    pointer-events: none;
+  }
+  .toast {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    border-radius: var(--radius-sm);
+    padding: 14px 18px;
+    color: var(--text);
+    font-size: 14px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+    pointer-events: auto;
+    min-width: 240px;
+    max-width: 360px;
+    animation: slideIn 0.3s ease;
+  }
+  .toast.success { border-left-color: var(--success); }
+  .toast.error   { border-left-color: var(--danger); }
+  .toast.warn    { border-left-color: var(--warn); }
+  @keyframes slideIn {
+    from { transform: translateX(20px); opacity: 0; }
+    to { transform: translateX(0); opacity: 1; }
+  }
+  .toast .ttl { font-weight: 600; margin-bottom: 2px; }
+  .toast .msg { color: var(--text-dim); font-size: 13px; }
+
+  /* ---------- Admin ---------- */
+  .admin-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+  .stat {
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 14px 16px;
+  }
+  .stat .lbl { font-size: 12px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.05em; }
+  .stat .num { font-size: 22px; font-weight: 600; margin-top: 4px; }
+
+  .filter-row {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+  }
+  .filter-row .btn { padding: 6px 14px; font-size: 13px; }
+  .filter-row .btn.active {
+    background: var(--accent);
+    color: white;
+    border-color: var(--accent);
+  }
+
+  .cfg-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+
+  .hidden { display: none !important; }
+  .divider { height: 1px; background: var(--border); margin: 24px 0; }
+  .mini-badge {
+    display: inline-block;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-muted);
+    padding: 2px 8px;
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+  }
+
+  footer {
+    text-align: center;
+    margin-top: 48px;
+    color: var(--text-muted);
+    font-size: 12px;
+  }
+
+  /* ==========================================================
+     TIMETABLE
+     ========================================================== */
+  .timetable-wrap {
+    overflow-x: auto;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+  }
+  .timetable {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    min-width: 980px;
+    font-size: 13px;
+  }
+  .timetable th, .timetable td {
+    border-right: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    padding: 0;
+    text-align: center;
+    vertical-align: middle;
+  }
+  .timetable th:last-child, .timetable td:last-child { border-right: none; }
+  .timetable thead tr:first-child th {
+    background: var(--tt-header-bg);
+    padding: 10px 6px 4px;
+    font-weight: 600;
+    color: var(--text);
+    font-size: 13px;
+    text-transform: none;
+    letter-spacing: 0;
+  }
+  .timetable thead tr:nth-child(2) th {
+    background: var(--tt-header-bg);
+    padding: 0 6px 10px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 400;
+    color: var(--text-dim);
+  }
+  .timetable thead th.tt-corner {
+    background: var(--bg-elev);
+    color: var(--text-dim);
+    font-size: 13px;
+    padding: 12px 16px;
+    text-align: left;
+    font-weight: 600;
+  }
+  .timetable thead th.tt-lunch {
+    background: rgba(110,118,129,0.30);
+    color: var(--text);
+  }
+  .timetable tbody td.tt-day {
+    background: var(--bg-elev);
+    color: var(--text);
+    font-weight: 600;
+    padding: 18px 16px;
+    text-align: left;
+    border-right: 1px solid var(--border);
+    width: 70px;
+  }
+  .timetable tbody td.tt-cell {
+    height: 78px;
+    cursor: pointer;
+    transition: background 0.15s, transform 0.1s;
+    padding: 4px;
+    position: relative;
+  }
+  .timetable tbody td.tt-cell:hover:not(.tt-disabled) {
+    background: var(--accent-glow);
+  }
+  .timetable tbody td.tt-cell.tt-booked {
+    background: var(--tt-booked);
+    cursor: pointer;
+  }
+  .timetable tbody td.tt-cell.tt-booked:hover {
+    background: var(--accent-glow);
+  }
+  .timetable tbody td.tt-cell.tt-lunch-col {
+    background: var(--tt-locked);
+    cursor: not-allowed;
+  }
+  .timetable tbody td.tt-cell.tt-past {
+    background: repeating-linear-gradient(135deg, transparent 0, transparent 6px, rgba(110,118,129,0.08) 6px, rgba(110,118,129,0.08) 12px);
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+  .timetable .tt-content {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 2px;
+    border-radius: 6px;
+    padding: 4px;
+  }
+  .timetable .tt-booked .tt-content {
+    background: var(--tt-booked);
+    border: 1.5px solid var(--tt-booked-border);
+  }
+  .tt-name {
+    font-weight: 600;
+    font-size: 13px;
+    color: var(--text);
+    line-height: 1.2;
+  }
+  .tt-class {
+    font-size: 11px;
+    color: var(--text-dim);
+    font-family: var(--font-mono);
+  }
+  .tt-add {
+    color: var(--text-muted);
+    font-size: 18px;
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+  .timetable tbody td.tt-cell:hover .tt-add { opacity: 0.7; }
+  .timetable tbody td.tt-cell.tt-past .tt-add,
+  .timetable tbody td.tt-cell.tt-lunch-col .tt-add { display: none; }
+
+  /* week toolbar */
+  .week-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+  }
+  .week-nav {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 4px;
+  }
+  .week-nav button {
+    background: transparent;
+    border: none;
+    color: var(--text-dim);
+    padding: 6px 10px;
+    border-radius: 999px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 13px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    transition: all 0.15s;
+  }
+  .week-nav button:hover { color: var(--text); background: var(--bg-elev); }
+  .week-nav .week-label {
+    font-weight: 500;
+    font-size: 14px;
+    color: var(--text);
+    padding: 6px 14px;
+    min-width: 200px;
+    text-align: center;
+    font-family: var(--font-mono);
+  }
+  .week-nav svg { width: 14px; height: 14px; stroke-width: 2; }
+
+  .tt-legend {
+    display: flex;
+    gap: 14px;
+    flex-wrap: wrap;
+    font-size: 12px;
+    color: var(--text-dim);
+    align-items: center;
+  }
+  .tt-legend .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .tt-legend .chip-box {
+    width: 14px; height: 14px;
+    border-radius: 3px;
+    border: 1.5px solid var(--tt-booked-border);
+    background: var(--tt-booked);
+  }
+  .tt-legend .chip-box.free {
+    background: var(--bg-input);
+    border: 1.5px dashed var(--border-strong);
+  }
+  .tt-legend .chip-box.lunch {
+    background: var(--tt-locked);
+    border: 1.5px solid var(--tt-locked-border);
+  }
+
+  /* ==========================================================
+     MODAL
+     ========================================================== */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.65);
+    z-index: 500;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    animation: fadeIn 0.15s ease;
+  }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  .modal {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    width: 100%;
+    max-width: 480px;
+    max-height: 90vh;
+    overflow-y: auto;
+    padding: 28px;
+    animation: popIn 0.2s ease;
+  }
+  @keyframes popIn { from { transform: scale(0.96); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  .modal h3 {
+    margin: 0 0 4px;
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  .modal .modal-sub {
+    color: var(--text-dim);
+    font-size: 14px;
+    margin: 0 0 22px;
+    font-family: var(--font-mono);
+  }
+  .modal-actions {
+    display: flex;
+    gap: 10px;
+    justify-content: flex-end;
+    margin-top: 22px;
+    flex-wrap: wrap;
+  }
+  .info-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 14px;
+  }
+  .info-row:last-child { border-bottom: none; }
+  .info-row .k { color: var(--text-dim); }
+  .info-row .v { color: var(--text); font-weight: 500; }
+
+  /* admin period editor */
+  .period-editor {
+    display: grid;
+    grid-template-columns: 60px 1fr 1fr 1fr auto;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 8px;
+  }
+  .period-editor input, .period-editor select {
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 6px 10px;
+    border-radius: 6px;
+    font-family: inherit;
+    font-size: 13px;
+  }
+  .period-editor .period-num {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    color: var(--text-dim);
+    text-align: center;
+  }
+  .period-editor .rm-btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--danger);
+    padding: 6px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 12px;
+  }
+  .period-editor .rm-btn:hover { background: rgba(248,81,73,0.10); }
+
+  /* Responsive */
+  @media (max-width: 600px) {
+    .app { padding: 20px 14px 48px; }
+    .panel { padding: 20px; }
+    .status-card { padding: 18px; }
+    .status-card .value { font-size: 34px; }
+    .brand h1 { font-size: 18px; }
+    .tab { font-size: 13px; padding: 9px 10px; }
+    .tab span.tab-label { display: none; }
+    .modal { padding: 22px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+
+  <!-- Header -->
+  <header>
+    <div class="brand">
+      <div class="brand-mark">ICT</div>
+      <div>
+        <h1>ICT Room — Resource Booking</h1>
+        <p>Amnuaysilpa School · Click any cell to book the room</p>
+      </div>
+    </div>
+    <div class="clock" id="clock">—</div>
+  </header>
+
+  <!-- Tabs -->
+  <nav class="tabs" id="tabs">
+    <button class="tab active" data-tab="dashboard">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+      <span class="tab-label">Dashboard</span>
+    </button>
+    <button class="tab" data-tab="room">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+      <span class="tab-label">Room timetable</span>
+    </button>
+    <button class="tab" data-tab="borrow">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+      <span class="tab-label">Borrow gear</span>
+    </button>
+    <button class="tab" data-tab="admin">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      <span class="tab-label">Admin</span>
+    </button>
+  </nav>
+
+  <!-- ============================================================
+       DASHBOARD
+       ============================================================ -->
+  <section id="view-dashboard">
+    <div class="status-grid" id="statusGrid"></div>
+
+    <div class="panel">
+      <h2>Currently borrowed</h2>
+      <p class="desc">Active loans that have not yet been returned</p>
+      <div id="activeList"></div>
+    </div>
+
+    <div class="panel">
+      <h2>Upcoming today</h2>
+      <p class="desc">Scheduled but not yet started</p>
+      <div id="upcomingList"></div>
+    </div>
+  </section>
+
+  <!-- ============================================================
+       ROOM TIMETABLE
+       ============================================================ -->
+  <section id="view-room" class="hidden">
+    <div class="panel">
+      <h2>Room booking — weekly timetable</h2>
+      <p class="desc">Click an empty cell to book that period. Click a booked cell to see details.</p>
+
+      <div class="week-bar">
+        <div class="week-nav">
+          <button id="weekPrev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+          <button id="weekToday">Today</button>
+          <span class="week-label" id="weekLabel">—</span>
+          <button id="weekNext"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></button>
+        </div>
+        <div class="tt-legend">
+          <span class="chip"><span class="chip-box free"></span>Available</span>
+          <span class="chip"><span class="chip-box"></span>Booked</span>
+          <span class="chip"><span class="chip-box lunch"></span>Lunch</span>
+        </div>
+      </div>
+
+      <div class="timetable-wrap">
+        <table class="timetable" id="timetable"></table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================
+       BORROW GEAR (headphone / laptop)
+       ============================================================ -->
+  <section id="view-borrow" class="hidden">
+    <div class="panel">
+      <h2>Borrow headphones or laptop</h2>
+      <p class="desc">Fill in your details and pick what you want to borrow right now</p>
+
+      <div class="form-grid">
+        <div class="field">
+          <label for="bName">Name</label>
+          <input type="text" id="bName" placeholder="e.g. Arthur." autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="bClass">Class</label>
+          <input type="text" id="bClass" placeholder="e.g. Y99.9" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="bSignOut">Expected sign-out time</label>
+          <input type="time" id="bSignOut">
+        </div>
+      </div>
+
+      <label style="font-size:13px; color:var(--text-dim); display:block; margin-bottom:8px;">Resource</label>
+      <div class="resource-picker" id="bResource">
+        <div class="resource-opt" data-res="headphone">
+          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1v-7h3z"/><path d="M3 19a2 2 0 0 0 2 2h1v-7H3z"/></svg></div>
+          <div><div class="name">Headphone</div><div class="meta" id="hpMeta">—</div></div>
+        </div>
+        <div class="resource-opt" data-res="laptop">
+          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M1 20h22"/></svg></div>
+          <div><div class="name">Laptop</div><div class="meta" id="lpMeta">—</div></div>
+        </div>
+      </div>
+
+      <div id="qtyWrap" class="hidden">
+        <div class="qty-row">
+          <span id="qtyLabel">Quantity</span>
+          <button class="qty-btn" id="qtyMinus">−</button>
+          <span class="qty-val" id="qtyVal">1</span>
+          <button class="qty-btn" id="qtyPlus">+</button>
+        </div>
+      </div>
+
+      <button class="btn btn-primary btn-block" id="bSubmit">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
+        Confirm borrow
+      </button>
+    </div>
+  </section>
+
+  <!-- ============================================================
+       ADMIN
+       ============================================================ -->
+  <section id="view-admin" class="hidden">
+    <div class="panel" id="adminLoginPanel">
+      <h2>Admin access</h2>
+      <p class="desc">Enter the admin PIN to continue.</p>
+      <div class="form-grid">
+        <div class="field">
+          <label for="adminPin">Admin PIN</label>
+          <input type="password" id="adminPin" placeholder="••••" autocomplete="off">
+        </div>
+      </div>
+      <button class="btn btn-primary" id="adminLoginBtn">Sign in</button>
+    </div>
+
+    <div id="adminContent" class="hidden">
+      <div class="panel">
+        <h2>Overview</h2>
+        <p class="desc">At-a-glance numbers</p>
+        <div class="admin-stats" id="adminStats"></div>
+      </div>
+
+      <div class="panel">
+        <h2>All bookings</h2>
+        <p class="desc">View, cancel and override active or upcoming bookings</p>
+        <div class="filter-row" id="adminFilter">
+          <button class="btn btn-sm active" data-filter="all">All</button>
+          <button class="btn btn-sm" data-filter="room">Room</button>
+          <button class="btn btn-sm" data-filter="headphone">Headphones</button>
+          <button class="btn btn-sm" data-filter="laptop">Laptops</button>
+          <button class="btn btn-sm" data-filter="returned">Returned</button>
+        </div>
+        <div id="adminTable"></div>
+      </div>
+
+      <div class="panel">
+        <h2>Timetable periods</h2>
+        <p class="desc">Edit the period structure used in the room timetable</p>
+        <div id="periodEditor"></div>
+        <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:10px;">
+          <button class="btn btn-sm" id="addPeriodBtn">+ Add period</button>
+          <button class="btn btn-sm" id="addLunchBtn">+ Add lunch slot</button>
+          <button class="btn btn-sm" id="resetPeriodsBtn">Reset to default</button>
+        </div>
+        <div style="margin-top:16px;">
+          <button class="btn btn-primary" id="savePeriodsBtn">Save timetable structure</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Configure resources</h2>
+        <p class="desc">Adjust the total inventory tracked by the system</p>
+        <div class="cfg-grid">
+          <div class="field">
+            <label>Total headphones</label>
+            <input type="number" id="cfgHp" min="0" max="200">
+          </div>
+          <div class="field">
+            <label>Total laptops</label>
+            <input type="number" id="cfgLp" min="0" max="200">
+          </div>
+          <div class="field">
+            <label>Admin PIN</label>
+            <input type="password" id="cfgPin" placeholder="Change PIN">
+          </div>
+        </div>
+        <button class="btn btn-primary" id="cfgSave">Save changes</button>
+      </div>
+
+      <div class="panel">
+        <h2>Data</h2>
+        <p class="desc">Export history or wipe everything</p>
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          <button class="btn" id="exportBtn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
+            Export CSV
+          </button>
+          <button class="btn btn-danger" id="clearBtn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+            Clear all data
+          </button>
+          <button class="btn" id="lockBtn">Lock admin</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    Built for Amnuaysilpa School ICT room · Data saved in this browser
+  </footer>
+</div>
+
+<div class="toast-wrap" id="toasts"></div>
+<div id="modalHost"></div>
+
+<script>
+/* ==================================================================
+   DATA LAYER
+   ================================================================== */
+const STORE_KEY = 'ict_room_data_v2';
+
+// Periods from the user's timetable image
+const DEFAULT_PERIODS = [
+  { id: 'p1', label: '1', start: '07:40', end: '08:20', type: 'period' },
+  { id: 'p2', label: '2', start: '08:20', end: '09:00', type: 'period' },
+  { id: 'p3', label: '3', start: '09:35', end: '10:15', type: 'period' },
+  { id: 'p4', label: '4', start: '10:15', end: '10:55', type: 'period' },
+  { id: 'p5', label: '5', start: '10:55', end: '11:35', type: 'period' },
+  { id: 'lunch', label: 'Lunch', start: '11:35', end: '12:25', type: 'lunch' },
+  { id: 'p6', label: '6', start: '12:25', end: '13:05', type: 'period' },
+  { id: 'p7', label: '7', start: '13:05', end: '13:45', type: 'period' },
+  { id: 'p8', label: '8', start: '13:45', end: '14:25', type: 'period' }
+];
+
+const DEFAULT_DATA = {
+  config: {
+    totalHeadphones: 26,
+    totalLaptops: 10,
+    adminPin: '1234',
+    periods: DEFAULT_PERIODS
+  },
+  bookings: []
+};
+
+let state = loadState();
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (!raw) return structuredClone(DEFAULT_DATA);
+    const parsed = JSON.parse(raw);
+    const merged = { ...structuredClone(DEFAULT_DATA), ...parsed,
+      config: { ...DEFAULT_DATA.config, ...(parsed.config||{}) } };
+    if (!Array.isArray(merged.config.periods) || merged.config.periods.length === 0) {
+      merged.config.periods = structuredClone(DEFAULT_PERIODS);
+    }
+    return merged;
+  } catch (e) {
+    return structuredClone(DEFAULT_DATA);
+  }
+}
+function saveState() {
+  localStorage.setItem(STORE_KEY, JSON.stringify(state));
+}
+
+/* ==================================================================
+   HELPERS
+   ================================================================== */
+const $ = s => document.querySelector(s);
+const $$ = s => document.querySelectorAll(s);
+const uid = () => Math.random().toString(36).slice(2, 10);
+const pad = n => String(n).padStart(2,'0');
+
+function fmtDateTime(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+function fmtTime(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+function fmtDateOnly(d) {
+  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+}
+function todayISODate() { return fmtDateOnly(new Date()); }
+function nowISO() { return new Date().toISOString(); }
+function resourceLabel(r) {
+  return { room: 'ICT Room', headphone: 'Headphone', laptop: 'Laptop' }[r] || r;
+}
+
+// Build an ISO datetime from a date (YYYY-MM-DD) and time (HH:MM)
+function isoFromDateTime(dateStr, timeStr) {
+  return new Date(`${dateStr}T${timeStr}`).toISOString();
+}
+
+// Monday of the week containing the given date (locale-safe, week starts Mon)
+function mondayOf(date) {
+  const d = new Date(date);
+  d.setHours(0, 0, 0, 0);
+  const day = d.getDay(); // 0=Sun..6=Sat
+  const diff = (day === 0 ? -6 : 1 - day);
+  d.setDate(d.getDate() + diff);
+  return d;
+}
+function addDays(date, n) {
+  const d = new Date(date);
+  d.setDate(d.getDate() + n);
+  return d;
+}
+
+/* ==================================================================
+   STATUS CALCULATION
+   ================================================================== */
+function activeNow() {
+  const now = new Date();
+  return state.bookings.filter(b => {
+    if (b.status === 'returned' || b.status === 'cancelled') return false;
+    const start = new Date(b.startISO);
+    const end = new Date(b.endISO);
+    return start <= now && end >= now;
+  });
+}
+function upcomingToday() {
+  const now = new Date();
+  const today = todayISODate();
+  return state.bookings.filter(b => {
+    if (b.status !== 'pending' && b.status !== 'active') return false;
+    const start = new Date(b.startISO);
+    return start > now && b.startISO.startsWith(today);
+  }).sort((a,b) => new Date(a.startISO) - new Date(b.startISO));
+}
+function roomBusy() { return activeNow().some(b => b.resource === 'room'); }
+function inUseCount(resource) {
+  return activeNow()
+    .filter(b => b.resource === resource)
+    .reduce((sum, b) => sum + (b.qty || 1), 0);
+}
+
+/* ==================================================================
+   TOASTS
+   ================================================================== */
+function toast(title, msg, type = 'success') {
+  const wrap = $('#toasts');
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.innerHTML = `<div class="ttl">${escapeHtml(title)}</div>${msg ? `<div class="msg">${escapeHtml(msg)}</div>` : ''}`;
+  wrap.appendChild(el);
+  setTimeout(() => {
+    el.style.transition = 'opacity 0.3s, transform 0.3s';
+    el.style.opacity = '0';
+    el.style.transform = 'translateX(20px)';
+    setTimeout(() => el.remove(), 300);
+  }, 3500);
+}
+
+function escapeHtml(s) {
+  if (s == null) return '';
+  return String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+}
+
+/* ==================================================================
+   MODAL
+   ================================================================== */
+function openModal(html) {
+  closeModal();
+  const host = $('#modalHost');
+  host.innerHTML = `<div class="modal-backdrop" id="modalBackdrop"><div class="modal">${html}</div></div>`;
+  $('#modalBackdrop').addEventListener('click', e => {
+    if (e.target.id === 'modalBackdrop') closeModal();
+  });
+  document.addEventListener('keydown', escListener);
+}
+function closeModal() {
+  $('#modalHost').innerHTML = '';
+  document.removeEventListener('keydown', escListener);
+}
+function escListener(e) { if (e.key === 'Escape') closeModal(); }
+
+/* ==================================================================
+   EMAIL NOTIFICATION
+   ================================================================== */
+let emailReady = false;
+function initEmail() {
+  if (!EMAIL_CONFIG.EMAIL_ENABLED) return;
+  if (typeof emailjs === 'undefined') return;
+  try {
+    emailjs.init({ publicKey: EMAIL_CONFIG.PUBLIC_KEY });
+    emailReady = true;
+  } catch (e) { console.warn('EmailJS init failed', e); }
+}
+function sendBookingEmail(booking, action) {
+  if (!emailReady) return;
+  const params = {
+    to_email: EMAIL_CONFIG.NOTIFY_TO,
+    user_name: booking.name,
+    user_class: booking.class,
+    resource: resourceLabel(booking.resource),
+    quantity: booking.qty || 1,
+    start_time: fmtDateTime(booking.startISO),
+    end_time: fmtDateTime(booking.endISO),
+    action: action
+  };
+  emailjs.send(EMAIL_CONFIG.SERVICE_ID, EMAIL_CONFIG.TEMPLATE_ID, params)
+    .then(() => console.log('Email sent'))
+    .catch(err => console.warn('Email failed', err));
+}
+
+/* ==================================================================
+   TAB NAVIGATION
+   ================================================================== */
+$('#tabs').addEventListener('click', e => {
+  const btn = e.target.closest('.tab');
+  if (!btn) return;
+  $$('.tab').forEach(t => t.classList.toggle('active', t === btn));
+  const target = btn.dataset.tab;
+  ['dashboard','room','borrow','admin'].forEach(t => {
+    $(`#view-${t}`).classList.toggle('hidden', t !== target);
+  });
+  renderAll();
+});
+
+/* ==================================================================
+   TIMETABLE
+   ================================================================== */
+const DAYS = ['Mon','Tue','Wed','Thu','Fri'];
+let currentWeekStart = mondayOf(new Date());
+
+function renderTimetable() {
+  const tbl = $('#timetable');
+  const periods = state.config.periods;
+
+  // header
+  let thead = '<thead><tr><th class="tt-corner" rowspan="2">Period</th>';
+  periods.forEach(p => {
+    const isLunch = p.type === 'lunch';
+    thead += `<th class="${isLunch ? 'tt-lunch' : ''}">${escapeHtml(p.label)}</th>`;
+  });
+  thead += '</tr><tr>';
+  periods.forEach(p => {
+    thead += `<th>${escapeHtml(p.start)}-${escapeHtml(p.end)}</th>`;
+  });
+  thead += '</tr></thead>';
+
+  // body
+  let tbody = '<tbody>';
+  const now = new Date();
+  for (let d = 0; d < 5; d++) {
+    const dayDate = addDays(currentWeekStart, d);
+    const dayISO = fmtDateOnly(dayDate);
+    const dayLabel = DAYS[d];
+    const dateLabel = `${pad(dayDate.getMonth()+1)}/${pad(dayDate.getDate())}`;
+    tbody += `<tr><td class="tt-day"><div>${dayLabel}</div><div style="font-size:11px;font-weight:400;color:var(--text-dim);font-family:var(--font-mono);">${dateLabel}</div></td>`;
+
+    periods.forEach(p => {
+      const isLunch = p.type === 'lunch';
+      const slotStartISO = isoFromDateTime(dayISO, p.start);
+      const slotEndISO   = isoFromDateTime(dayISO, p.end);
+      const slotStart    = new Date(slotStartISO);
+      const slotEnd      = new Date(slotEndISO);
+      const isPast       = slotEnd < now;
+
+      if (isLunch) {
+        tbody += `<td class="tt-cell tt-lunch-col"><div class="tt-content"><div style="font-size:11px; color:var(--text-dim);">${escapeHtml(p.label)}</div></div></td>`;
+        return;
+      }
+
+      // Find a room booking that covers this slot
+      const booking = state.bookings.find(b =>
+        b.resource === 'room' &&
+        b.status !== 'cancelled' && b.status !== 'returned' &&
+        new Date(b.startISO) < slotEnd &&
+        new Date(b.endISO)   > slotStart
+      );
+
+      const cellClasses = ['tt-cell'];
+      if (booking) cellClasses.push('tt-booked');
+      if (isPast && !booking) cellClasses.push('tt-past');
+
+      const cellAttrs = `data-day="${dayISO}" data-period="${p.id}"`;
+
+      if (booking) {
+        tbody += `<td class="${cellClasses.join(' ')}" ${cellAttrs}>
+          <div class="tt-content">
+            <div class="tt-name">${escapeHtml(booking.name)}</div>
+            <div class="tt-class">${escapeHtml(booking.class)}</div>
+          </div>
+        </td>`;
+      } else {
+        tbody += `<td class="${cellClasses.join(' ')}" ${cellAttrs}>
+          <div class="tt-content">
+            <div class="tt-add">+</div>
+          </div>
+        </td>`;
+      }
+    });
+    tbody += '</tr>';
+  }
+  tbody += '</tbody>';
+
+  tbl.innerHTML = thead + tbody;
+
+  // bind cell clicks
+  tbl.querySelectorAll('.tt-cell').forEach(cell => {
+    if (cell.classList.contains('tt-lunch-col')) return;
+    cell.addEventListener('click', () => {
+      const dayISO = cell.dataset.day;
+      const periodId = cell.dataset.period;
+      if (cell.classList.contains('tt-booked')) {
+        showBookingDetails(dayISO, periodId);
+      } else if (cell.classList.contains('tt-past')) {
+        toast('Past slot', 'Cannot book a period that has already ended', 'warn');
+      } else {
+        openRoomBookingModal(dayISO, periodId);
+      }
+    });
+  });
+
+  // week label
+  const weekEnd = addDays(currentWeekStart, 4);
+  const sameMonth = currentWeekStart.getMonth() === weekEnd.getMonth();
+  const label = sameMonth
+    ? `${pad(currentWeekStart.getDate())}–${pad(weekEnd.getDate())} ${currentWeekStart.toLocaleString('en', { month: 'short' })} ${currentWeekStart.getFullYear()}`
+    : `${pad(currentWeekStart.getDate())} ${currentWeekStart.toLocaleString('en',{month:'short'})} – ${pad(weekEnd.getDate())} ${weekEnd.toLocaleString('en',{month:'short'})} ${currentWeekStart.getFullYear()}`;
+  $('#weekLabel').textContent = label;
+}
+
+function openRoomBookingModal(dayISO, periodId) {
+  const p = state.config.periods.find(x => x.id === periodId);
+  if (!p) return;
+  const dayDate = new Date(dayISO);
+  const dayLabel = DAYS[(dayDate.getDay() + 6) % 7] || dayDate.toLocaleDateString();
+  const dateLabel = `${pad(dayDate.getMonth()+1)}/${pad(dayDate.getDate())}/${dayDate.getFullYear()}`;
+
+  openModal(`
+    <h3>Book the ICT Room</h3>
+    <div class="modal-sub">${dayLabel} ${dateLabel} · Period ${escapeHtml(p.label)} · ${escapeHtml(p.start)}–${escapeHtml(p.end)}</div>
+
+    <div class="form-grid" style="grid-template-columns:1fr 1fr;">
+      <div class="field">
+        <label for="mName">Name</label>
+        <input type="text" id="mName" placeholder="e.g. Arthur" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="mClass">Class</label>
+        <input type="text" id="mClass" placeholder="e.g. Y99.9" autocomplete="off">
+      </div>
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn" id="mCancel">Cancel</button>
+      <button class="btn btn-primary" id="mConfirm">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
+        Confirm booking
+      </button>
+    </div>
+  `);
+
+  setTimeout(() => $('#mName').focus(), 100);
+  $('#mCancel').addEventListener('click', closeModal);
+  $('#mConfirm').addEventListener('click', () => {
+    const name = $('#mName').value.trim();
+    const cls = $('#mClass').value.trim();
+    if (!name) return toast('Missing name', 'Please enter your name', 'error');
+    if (!cls)  return toast('Missing class', 'Please enter your class', 'error');
+
+    const startISO = isoFromDateTime(dayISO, p.start);
+    const endISO   = isoFromDateTime(dayISO, p.end);
+
+    // double-check no conflict (in case someone booked while modal was open)
+    const conflict = state.bookings.find(b =>
+      b.resource === 'room' &&
+      b.status !== 'cancelled' && b.status !== 'returned' &&
+      new Date(b.startISO) < new Date(endISO) &&
+      new Date(b.endISO)   > new Date(startISO)
+    );
+    if (conflict) {
+      toast('Already booked', 'That period was just taken', 'error');
+      closeModal();
+      renderTimetable();
+      return;
+    }
+
+    const now = new Date();
+    const booking = {
+      id: uid(),
+      name, class: cls,
+      resource: 'room',
+      qty: 1,
+      type: 'period',
+      periodId: p.id,
+      startISO, endISO,
+      status: new Date(startISO) <= now && new Date(endISO) >= now ? 'active' : 'pending',
+      createdAt: nowISO(),
+      returnedAt: null
+    };
+    state.bookings.push(booking);
+    saveState();
+    sendBookingEmail(booking, 'Room booking');
+    closeModal();
+    toast('Booked!', `Room reserved for period ${p.label}`);
+    renderAll();
+  });
+}
+
+function showBookingDetails(dayISO, periodId) {
+  const p = state.config.periods.find(x => x.id === periodId);
+  if (!p) return;
+  const slotStart = new Date(isoFromDateTime(dayISO, p.start));
+  const slotEnd   = new Date(isoFromDateTime(dayISO, p.end));
+  const booking = state.bookings.find(b =>
+    b.resource === 'room' &&
+    b.status !== 'cancelled' && b.status !== 'returned' &&
+    new Date(b.startISO) < slotEnd &&
+    new Date(b.endISO)   > slotStart
+  );
+  if (!booking) return;
+
+  const dayDate = new Date(dayISO);
+  const dayLabel = DAYS[(dayDate.getDay() + 6) % 7] || dayDate.toLocaleDateString();
+  const isPast = slotEnd < new Date();
+  const cancelBtn = (!isPast && (adminUnlocked || true))
+    ? `<button class="btn btn-danger" id="mCancelBooking">${adminUnlocked ? 'Cancel booking' : 'Cancel my booking'}</button>`
+    : '';
+
+  openModal(`
+    <h3>Room booking</h3>
+    <div class="modal-sub">${dayLabel} · Period ${escapeHtml(p.label)} · ${escapeHtml(p.start)}–${escapeHtml(p.end)}</div>
+
+    <div class="info-row"><span class="k">Booked by</span><span class="v">${escapeHtml(booking.name)}</span></div>
+    <div class="info-row"><span class="k">Class</span><span class="v">${escapeHtml(booking.class)}</span></div>
+    <div class="info-row"><span class="k">Booked on</span><span class="v">${fmtDateTime(booking.createdAt)}</span></div>
+    <div class="info-row"><span class="k">Status</span><span class="v"><span class="tag tag-active">${booking.status}</span></span></div>
+
+    <div class="modal-actions">
+      ${cancelBtn}
+      <button class="btn" id="mClose">Close</button>
+    </div>
+  `);
+
+  $('#mClose').addEventListener('click', closeModal);
+  const cancelEl = $('#mCancelBooking');
+  if (cancelEl) {
+    cancelEl.addEventListener('click', () => {
+      if (!adminUnlocked) {
+        const confirmName = prompt(`To cancel this booking, please re-enter the name "${booking.name}":`);
+        if (!confirmName || confirmName.trim().toLowerCase() !== booking.name.toLowerCase()) {
+          toast('Name mismatch', 'Cancellation aborted', 'warn');
+          return;
+        }
+      } else {
+        if (!confirm(`Cancel ${booking.name}'s booking?`)) return;
+      }
+      booking.status = 'cancelled';
+      saveState();
+      sendBookingEmail(booking, 'Room booking cancelled');
+      closeModal();
+      toast('Cancelled', 'Booking removed', 'warn');
+      renderAll();
+    });
+  }
+}
+
+// week nav
+$('#weekPrev').addEventListener('click', () => {
+  currentWeekStart = addDays(currentWeekStart, -7);
+  renderTimetable();
+});
+$('#weekNext').addEventListener('click', () => {
+  currentWeekStart = addDays(currentWeekStart, 7);
+  renderTimetable();
+});
+$('#weekToday').addEventListener('click', () => {
+  currentWeekStart = mondayOf(new Date());
+  renderTimetable();
+});
+
+/* ==================================================================
+   BORROW GEAR (headphone / laptop)
+   ================================================================== */
+let borrowSelectedResource = null;
+let borrowQty = 1;
+
+$('#bResource').addEventListener('click', e => {
+  const opt = e.target.closest('.resource-opt');
+  if (!opt) return;
+  $$('#bResource .resource-opt').forEach(o => o.classList.toggle('selected', o === opt));
+  borrowSelectedResource = opt.dataset.res;
+  borrowQty = 1;
+  $('#qtyVal').textContent = 1;
+  $('#qtyLabel').textContent = borrowSelectedResource === 'headphone' ? 'How many headphones?' : 'How many laptops?';
+  $('#qtyWrap').classList.remove('hidden');
+});
+
+$('#qtyPlus').addEventListener('click', () => {
+  const max = borrowSelectedResource === 'headphone'
+    ? state.config.totalHeadphones - inUseCount('headphone')
+    : state.config.totalLaptops - inUseCount('laptop');
+  if (borrowQty < max) {
+    borrowQty++;
+    $('#qtyVal').textContent = borrowQty;
+  }
+});
+$('#qtyMinus').addEventListener('click', () => {
+  if (borrowQty > 1) {
+    borrowQty--;
+    $('#qtyVal').textContent = borrowQty;
+  }
+});
+
+$('#bSubmit').addEventListener('click', () => {
+  const name = $('#bName').value.trim();
+  const cls = $('#bClass').value.trim();
+  const signOut = $('#bSignOut').value;
+  const res = borrowSelectedResource;
+
+  if (!name) return toast('Missing name', 'Please enter your name', 'error');
+  if (!cls)  return toast('Missing class', 'Please enter your class', 'error');
+  if (!res)  return toast('Pick a resource', 'Choose headphone or laptop', 'error');
+  if (!signOut) return toast('Missing sign-out time', 'When will you return it?', 'error');
+
+  const now = new Date();
+  const [h, m] = signOut.split(':').map(Number);
+  const end = new Date(now);
+  end.setHours(h, m, 0, 0);
+  if (end <= now) end.setDate(end.getDate() + 1);
+
+  if (res === 'headphone') {
+    const avail = state.config.totalHeadphones - inUseCount('headphone');
+    if (borrowQty > avail) return toast('Not enough headphones', `Only ${avail} available`, 'error');
+  }
+  if (res === 'laptop') {
+    const avail = state.config.totalLaptops - inUseCount('laptop');
+    if (borrowQty > avail) return toast('Not enough laptops', `Only ${avail} available`, 'error');
+  }
+
+  const booking = {
+    id: uid(),
+    name, class: cls,
+    resource: res,
+    qty: borrowQty,
+    type: 'instant',
+    startISO: now.toISOString(),
+    endISO: end.toISOString(),
+    status: 'active',
+    createdAt: nowISO(),
+    returnedAt: null
+  };
+  state.bookings.push(booking);
+  saveState();
+  sendBookingEmail(booking, 'Borrow (instant)');
+  toast('Borrowed!', `${resourceLabel(res)} signed out until ${fmtTime(end.toISOString())}`);
+
+  $('#bName').value = '';
+  $('#bClass').value = '';
+  $('#bSignOut').value = '';
+  $$('#bResource .resource-opt').forEach(o => o.classList.remove('selected'));
+  $('#qtyWrap').classList.add('hidden');
+  borrowSelectedResource = null;
+  borrowQty = 1;
+  $('#qtyVal').textContent = 1;
+  renderAll();
+});
+
+/* ==================================================================
+   ADMIN
+   ================================================================== */
+let adminUnlocked = false;
+$('#adminLoginBtn').addEventListener('click', () => {
+  const pin = $('#adminPin').value;
+  if (pin === state.config.adminPin) {
+    adminUnlocked = true;
+    $('#adminLoginPanel').classList.add('hidden');
+    $('#adminContent').classList.remove('hidden');
+    $('#adminPin').value = '';
+    $('#cfgHp').value = state.config.totalHeadphones;
+    $('#cfgLp').value = state.config.totalLaptops;
+    renderAdmin();
+    renderPeriodEditor();
+  } else {
+    toast('Wrong PIN', 'Please try again', 'error');
+  }
+});
+$('#adminPin').addEventListener('keydown', e => { if (e.key === 'Enter') $('#adminLoginBtn').click(); });
+
+$('#lockBtn').addEventListener('click', () => {
+  adminUnlocked = false;
+  $('#adminLoginPanel').classList.remove('hidden');
+  $('#adminContent').classList.add('hidden');
+  toast('Locked', 'Admin signed out');
+});
+
+$('#cfgSave').addEventListener('click', () => {
+  const hp = parseInt($('#cfgHp').value);
+  const lp = parseInt($('#cfgLp').value);
+  const pin = $('#cfgPin').value.trim();
+  if (Number.isFinite(hp) && hp >= 0) state.config.totalHeadphones = hp;
+  if (Number.isFinite(lp) && lp >= 0) state.config.totalLaptops = lp;
+  if (pin) state.config.adminPin = pin;
+  $('#cfgPin').value = '';
+  saveState();
+  toast('Saved', 'Configuration updated');
+  renderAll();
+});
+
+$('#exportBtn').addEventListener('click', () => {
+  const rows = [['ID','Name','Class','Resource','Qty','Type','Start','End','Status','Created','Returned']];
+  state.bookings.forEach(b => rows.push([
+    b.id, b.name, b.class, resourceLabel(b.resource), b.qty, b.type,
+    fmtDateTime(b.startISO), fmtDateTime(b.endISO), b.status,
+    fmtDateTime(b.createdAt), b.returnedAt ? fmtDateTime(b.returnedAt) : ''
+  ]));
+  const csv = rows.map(r => r.map(c => `"${String(c).replace(/"/g,'""')}"`).join(',')).join('\n');
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = `ict-bookings-${todayISODate()}.csv`;
+  a.click(); URL.revokeObjectURL(url);
+  toast('Exported', 'CSV downloaded');
+});
+
+$('#clearBtn').addEventListener('click', () => {
+  if (!confirm('Delete ALL booking history? This cannot be undone.')) return;
+  state.bookings = [];
+  saveState();
+  toast('Cleared', 'All booking data wiped', 'warn');
+  renderAll();
+});
+
+let adminFilterValue = 'all';
+$('#adminFilter').addEventListener('click', e => {
+  const btn = e.target.closest('[data-filter]');
+  if (!btn) return;
+  $$('#adminFilter [data-filter]').forEach(b => b.classList.toggle('active', b === btn));
+  adminFilterValue = btn.dataset.filter;
+  renderAdminTable();
+});
+
+function renderAdminTable() {
+  const tbl = $('#adminTable');
+  let items = [...state.bookings].sort((a,b) => new Date(b.createdAt) - new Date(a.createdAt));
+  if (adminFilterValue === 'room') items = items.filter(b => b.resource === 'room' && b.status !== 'returned' && b.status !== 'cancelled');
+  else if (adminFilterValue === 'headphone') items = items.filter(b => b.resource === 'headphone' && b.status !== 'returned' && b.status !== 'cancelled');
+  else if (adminFilterValue === 'laptop') items = items.filter(b => b.resource === 'laptop' && b.status !== 'returned' && b.status !== 'cancelled');
+  else if (adminFilterValue === 'returned') items = items.filter(b => b.status === 'returned' || b.status === 'cancelled');
+
+  if (items.length === 0) {
+    tbl.innerHTML = `<div class="empty">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h18v18H3z"/><path d="M9 9h6v6H9z"/></svg>
+      <div>No records</div></div>`;
+    return;
+  }
+
+  tbl.innerHTML = `<div class="table-wrap"><table>
+    <thead><tr>
+      <th>Borrower</th><th>Resource</th><th>Qty</th><th>Start</th><th>End</th><th>Status</th><th></th>
+    </tr></thead><tbody>
+    ${items.map(b => {
+      const statusTag = b.status === 'returned' || b.status === 'cancelled'
+        ? `<span class="tag tag-returned">${b.status}</span>`
+        : `<span class="tag tag-active">${b.status}</span>`;
+      const action = (b.status === 'returned' || b.status === 'cancelled')
+        ? '—'
+        : `<button class="btn btn-sm btn-danger" data-cancel="${b.id}">Cancel</button>`;
+      return `<tr>
+        <td><div style="font-weight:500;">${escapeHtml(b.name)}</div><div style="font-size:12px;color:var(--text-dim);">${escapeHtml(b.class)}</div></td>
+        <td><span class="tag tag-${b.resource}">${resourceLabel(b.resource)}</span></td>
+        <td>${b.qty}</td>
+        <td><span class="mini-badge">${fmtDateTime(b.startISO)}</span></td>
+        <td><span class="mini-badge">${fmtDateTime(b.endISO)}</span></td>
+        <td>${statusTag}</td>
+        <td style="text-align:right;">${action}</td>
+      </tr>`;
+    }).join('')}
+    </tbody></table></div>`;
+
+  tbl.querySelectorAll('[data-cancel]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.cancel;
+      const b = state.bookings.find(x => x.id === id);
+      if (!b) return;
+      if (!confirm(`Cancel ${resourceLabel(b.resource)} for ${b.name}?`)) return;
+      b.status = 'cancelled';
+      saveState();
+      toast('Cancelled', `${resourceLabel(b.resource)} for ${b.name}`, 'warn');
+      renderAll();
+    });
+  });
+}
+
+function renderAdmin() {
+  if (!adminUnlocked) return;
+  const total = state.bookings.length;
+  const active = activeNow().length;
+  const upcoming = upcomingToday().length;
+  const returned = state.bookings.filter(b => b.status === 'returned').length;
+  $('#adminStats').innerHTML = `
+    <div class="stat"><div class="lbl">Total records</div><div class="num">${total}</div></div>
+    <div class="stat"><div class="lbl">Currently borrowed</div><div class="num">${active}</div></div>
+    <div class="stat"><div class="lbl">Upcoming today</div><div class="num">${upcoming}</div></div>
+    <div class="stat"><div class="lbl">Returned</div><div class="num">${returned}</div></div>
+  `;
+  renderAdminTable();
+}
+
+/* ==================================================================
+   PERIOD EDITOR
+   ================================================================== */
+let editingPeriods = [];
+
+function renderPeriodEditor() {
+  editingPeriods = structuredClone(state.config.periods);
+  const host = $('#periodEditor');
+  host.innerHTML = `
+    <div class="period-editor" style="background:var(--bg-elev); padding:8px 12px; border-radius:6px; font-weight:500; color:var(--text-dim); font-size:12px; text-transform:uppercase; letter-spacing:0.05em;">
+      <div style="text-align:center;">No.</div>
+      <div>Label</div>
+      <div>Start</div>
+      <div>End</div>
+      <div>Type</div>
+    </div>
+  ` + editingPeriods.map((p, i) => periodEditorRow(p, i)).join('');
+  attachPeriodHandlers();
+}
+
+function periodEditorRow(p, i) {
+  return `<div class="period-editor" data-idx="${i}">
+    <div class="period-num">${i+1}</div>
+    <input type="text" class="ed-label" value="${escapeHtml(p.label)}" placeholder="Label">
+    <input type="time" class="ed-start" value="${escapeHtml(p.start)}">
+    <input type="time" class="ed-end" value="${escapeHtml(p.end)}">
+    <select class="ed-type">
+      <option value="period" ${p.type === 'period' ? 'selected' : ''}>Period</option>
+      <option value="lunch" ${p.type === 'lunch' ? 'selected' : ''}>Lunch</option>
+    </select>
+    <button class="rm-btn" data-rm="${i}">Remove</button>
+  </div>`;
+}
+
+function attachPeriodHandlers() {
+  $$('#periodEditor [data-rm]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const i = parseInt(btn.dataset.rm);
+      editingPeriods.splice(i, 1);
+      $('#periodEditor').innerHTML = $('#periodEditor').innerHTML.split('</div>')[0] + '</div>' + editingPeriods.map((p, i) => periodEditorRow(p, i)).join('');
+      // re-bind on next tick via re-render
+      renderPeriodEditorRebind();
+    });
+  });
+}
+
+function renderPeriodEditorRebind() {
+  const host = $('#periodEditor');
+  host.innerHTML = `
+    <div class="period-editor" style="background:var(--bg-elev); padding:8px 12px; border-radius:6px; font-weight:500; color:var(--text-dim); font-size:12px; text-transform:uppercase; letter-spacing:0.05em;">
+      <div style="text-align:center;">No.</div>
+      <div>Label</div>
+      <div>Start</div>
+      <div>End</div>
+      <div>Type</div>
+    </div>
+  ` + editingPeriods.map((p, i) => periodEditorRow(p, i)).join('');
+  attachPeriodHandlers();
+}
+
+$('#addPeriodBtn').addEventListener('click', () => {
+  const last = editingPeriods[editingPeriods.length - 1];
+  const newStart = last ? last.end : '08:00';
+  editingPeriods.push({ id: 'p_' + uid(), label: String(editingPeriods.filter(p => p.type === 'period').length + 1), start: newStart, end: '09:00', type: 'period' });
+  renderPeriodEditorRebind();
+});
+
+$('#addLunchBtn').addEventListener('click', () => {
+  const last = editingPeriods[editingPeriods.length - 1];
+  const newStart = last ? last.end : '11:30';
+  editingPeriods.push({ id: 'lunch_' + uid(), label: 'Lunch', start: newStart, end: '12:30', type: 'lunch' });
+  renderPeriodEditorRebind();
+});
+
+$('#resetPeriodsBtn').addEventListener('click', () => {
+  if (!confirm('Reset the timetable structure to the default 8 periods + lunch?')) return;
+  editingPeriods = structuredClone(DEFAULT_PERIODS);
+  renderPeriodEditorRebind();
+});
+
+$('#savePeriodsBtn').addEventListener('click', () => {
+  // collect current values from the editor inputs
+  const rows = $$('#periodEditor [data-idx]');
+  const updated = [];
+  let valid = true;
+  rows.forEach(row => {
+    const idx = parseInt(row.dataset.idx);
+    const label = row.querySelector('.ed-label').value.trim();
+    const start = row.querySelector('.ed-start').value;
+    const end   = row.querySelector('.ed-end').value;
+    const type  = row.querySelector('.ed-type').value;
+    if (!label || !start || !end) { valid = false; return; }
+    updated.push({
+      id: editingPeriods[idx] ? editingPeriods[idx].id : ('p_' + uid()),
+      label, start, end, type
+    });
+  });
+  if (!valid) return toast('Invalid', 'All fields must be filled', 'error');
+  if (updated.length === 0) return toast('Empty', 'Add at least one period', 'error');
+
+  state.config.periods = updated;
+  saveState();
+  toast('Saved', 'Timetable structure updated');
+  renderAll();
+});
+
+/* ==================================================================
+   DASHBOARD RENDER
+   ================================================================== */
+function renderStatusCards() {
+  const grid = $('#statusGrid');
+  const busy = roomBusy();
+  const hpUsed = inUseCount('headphone');
+  const hpLeft = state.config.totalHeadphones - hpUsed;
+  const lpUsed = inUseCount('laptop');
+  const lpLeft = state.config.totalLaptops - lpUsed;
+  const hpPct = state.config.totalHeadphones > 0 ? (hpLeft / state.config.totalHeadphones) * 100 : 0;
+  const lpPct = state.config.totalLaptops > 0 ? (lpLeft / state.config.totalLaptops) * 100 : 0;
+
+  grid.innerHTML = `
+    <div class="status-card">
+      <div class="head">
+        <div class="label">ICT Room</div>
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></svg></div>
+      </div>
+      <div class="value">${busy ? 'Busy' : 'Open'}</div>
+      <div class="sub">${busy ? 'Currently in use' : 'Available right now'}</div>
+      <div class="pill ${busy ? 'busy' : 'ok'}"><span class="dot"></span>${busy ? 'Occupied' : 'Available'}</div>
+    </div>
+
+    <div class="status-card">
+      <div class="head">
+        <div class="label">Headphones</div>
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1v-7h3z"/><path d="M3 19a2 2 0 0 0 2 2h1v-7H3z"/></svg></div>
+      </div>
+      <div class="value">${hpLeft}<span style="font-size:18px;color:var(--text-dim);font-weight:400"> / ${state.config.totalHeadphones}</span></div>
+      <div class="sub">${hpUsed === 0 ? 'All available' : `${hpUsed} in use`}</div>
+      <div class="bar"><div class="bar-fill ${hpPct < 25 ? 'low' : ''}" style="width:${hpPct}%"></div></div>
+    </div>
+
+    <div class="status-card">
+      <div class="head">
+        <div class="label">Laptops</div>
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M1 20h22"/></svg></div>
+      </div>
+      <div class="value">${lpLeft}<span style="font-size:18px;color:var(--text-dim);font-weight:400"> / ${state.config.totalLaptops}</span></div>
+      <div class="sub">${lpUsed === 0 ? 'All available' : `${lpUsed} borrowed`}</div>
+      <div class="bar"><div class="bar-fill ${lpPct < 25 ? 'low' : ''}" style="width:${lpPct}%"></div></div>
+    </div>
+  `;
+
+  $('#hpMeta').textContent = `${hpLeft} of ${state.config.totalHeadphones} available`;
+  $('#lpMeta').textContent = `${lpLeft} of ${state.config.totalLaptops} available`;
+}
+
+function renderActiveList() {
+  const list = $('#activeList');
+  const items = activeNow();
+  if (items.length === 0) {
+    list.innerHTML = `<div class="empty">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+      <div>No active borrowings</div>
+    </div>`;
+    return;
+  }
+  list.innerHTML = `<div class="table-wrap"><table>
+    <thead><tr><th>Name</th><th>Class</th><th>Resource</th><th>Qty</th><th>Until</th><th></th></tr></thead>
+    <tbody>${items.map(b => {
+      const action = b.resource === 'room'
+        ? '<span style="color:var(--text-muted); font-size:12px;">auto-releases</span>'
+        : `<button class="btn btn-sm btn-primary" data-return="${b.id}">Mark returned</button>`;
+      return `<tr>
+        <td>${escapeHtml(b.name)}</td>
+        <td>${escapeHtml(b.class)}</td>
+        <td><span class="tag tag-${b.resource}">${resourceLabel(b.resource)}</span></td>
+        <td>${b.qty}</td>
+        <td><span class="mini-badge">${fmtTime(b.endISO)}</span></td>
+        <td style="text-align:right;">${action}</td>
+      </tr>`;
+    }).join('')}</tbody></table></div>`;
+
+  list.querySelectorAll('[data-return]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.return;
+      const b = state.bookings.find(x => x.id === id);
+      if (!b) return;
+      b.status = 'returned';
+      b.returnedAt = nowISO();
+      saveState();
+      sendBookingEmail(b, 'Returned');
+      toast('Returned', `${resourceLabel(b.resource)} from ${b.name}`);
+      renderAll();
+    });
+  });
+}
+
+function renderUpcomingList() {
+  const list = $('#upcomingList');
+  const items = upcomingToday();
+  if (items.length === 0) {
+    list.innerHTML = `<div class="empty">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+      <div>Nothing scheduled for today</div>
+    </div>`;
+    return;
+  }
+  list.innerHTML = `<div class="table-wrap"><table>
+    <thead><tr><th>Name</th><th>Class</th><th>Resource</th><th>Qty</th><th>Start</th><th>End</th></tr></thead>
+    <tbody>${items.map(b => `
+      <tr>
+        <td>${escapeHtml(b.name)}</td>
+        <td>${escapeHtml(b.class)}</td>
+        <td><span class="tag tag-${b.resource}">${resourceLabel(b.resource)}</span></td>
+        <td>${b.qty}</td>
+        <td><span class="mini-badge">${fmtTime(b.startISO)}</span></td>
+        <td><span class="mini-badge">${fmtTime(b.endISO)}</span></td>
+      </tr>`).join('')}</tbody></table></div>`;
+}
+
+/* ==================================================================
+   MASTER RENDER
+   ================================================================== */
+function renderAll() {
+  renderStatusCards();
+  renderActiveList();
+  renderUpcomingList();
+  renderTimetable();
+  if (adminUnlocked) renderAdmin();
+}
+
+/* ==================================================================
+   CLOCK
+   ================================================================== */
+function tickClock() {
+  const d = new Date();
+  $('#clock').textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+tickClock();
+setInterval(tickClock, 1000);
+setInterval(renderStatusCards, 30000);
+
+/* ==================================================================
+   INIT
+   ================================================================== */
+initEmail();
+renderAll();
+</script>
+</body>
+</html>
